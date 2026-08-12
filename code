@@ -1,0 +1,80 @@
+# spam_detection.py
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+import re
+import string
+
+# -------------------------------
+# 1. Data Loading
+# -------------------------------
+# Example dataset: https://www.kaggle.com/datasets/uciml/sms-spam-collection-dataset
+# CSV should have columns: ['label', 'message']
+try:
+    df = pd.read_csv("spam.csv", encoding="latin-1")[['v1', 'v2']]
+    df.columns = ['label', 'message']
+except FileNotFoundError:
+    print("Dataset file 'spam.csv' not found. Please download and place it in the same directory.")
+    exit(1)
+
+# -------------------------------
+# 2. Data Preprocessing
+# -------------------------------
+def clean_text(text):
+    """Lowercase, remove punctuation, numbers, and extra spaces."""
+    text = text.lower()
+    text = re.sub(f"[{string.punctuation}]", " ", text)  # remove punctuation
+    text = re.sub(r"\d+", " ", text)  # remove numbers
+    text = re.sub(r"\s+", " ", text).strip()  # remove extra spaces
+    return text
+
+df['message'] = df['message'].apply(clean_text)
+df['label'] = df['label'].map({'ham': 0, 'spam': 1})  # Encode labels
+
+# -------------------------------
+# 3. Train-Test Split
+# -------------------------------
+X_train, X_test, y_train, y_test = train_test_split(
+    df['message'], df['label'], test_size=0.2, random_state=42, stratify=df['label']
+)
+
+# -------------------------------
+# 4. Feature Extraction (TF-IDF)
+# -------------------------------
+vectorizer = TfidfVectorizer(stop_words='english', max_df=0.9)
+X_train_tfidf = vectorizer.fit_transform(X_train)
+X_test_tfidf = vectorizer.transform(X_test)
+
+# -------------------------------
+# 5. Model Training (Naive Bayes)
+# -------------------------------
+model = MultinomialNB()
+model.fit(X_train_tfidf, y_train)
+
+# -------------------------------
+# 6. Evaluation
+# -------------------------------
+y_pred = model.predict(X_test_tfidf)
+
+print("\n📊 Model Performance:")
+print("Accuracy:", accuracy_score(y_test, y_pred))
+print("\nClassification Report:\n", classification_report(y_test, y_pred, target_names=['Ham', 'Spam']))
+print("\nConfusion Matrix:\n", confusion_matrix(y_test, y_pred))
+
+# -------------------------------
+# 7. Real-time Prediction
+# -------------------------------
+def predict_message(message):
+    """Predict if a message is spam or ham."""
+    cleaned = clean_text(message)
+    vectorized = vectorizer.transform([cleaned])
+    prediction = model.predict(vectorized)[0]
+    return "Spam" if prediction == 1 else "Ham"
+
+# Example usage
+print("\n🔍 Testing with a sample message:")
+sample_msg = "Congratulations! You've won a $1000 Walmart gift card. Click here to claim."
+print(f"Message: {sample_msg}")
+print("Prediction:", predict_message(sample_msg))
